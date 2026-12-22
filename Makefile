@@ -1,7 +1,7 @@
 BINARY := .build/right-cmd-switcher
 SRC := Sources/main.swift
 
-.PHONY: all build bench verify clean
+.PHONY: all build bench verify install uninstall clean
 
 all: build
 
@@ -16,6 +16,12 @@ bench: $(BINARY)
 
 verify: $(BINARY)
 	./scripts/verify.sh
+
+install: $(BINARY)
+	./scripts/install.sh
+
+uninstall:
+	./scripts/uninstall.sh
 
 clean:
 	rm -rf .build
