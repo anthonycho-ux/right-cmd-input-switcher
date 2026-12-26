@@ -25,3 +25,8 @@ uninstall:
 
 clean:
 	rm -rf .build
+
+test-loop: $(BINARY)
+	@mkdir -p .build
+	swiftc -O scripts/test-loop.swift -o .build/test-loop -framework Cocoa -framework Carbon
+	./.build/test-loop
