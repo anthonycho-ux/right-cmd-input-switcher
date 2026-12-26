@@ -1,7 +1,7 @@
 BINARY := .build/right-cmd-switcher
 SRC := Sources/main.swift
 
-.PHONY: all build bench verify install uninstall clean
+.PHONY: all build bench verify test-loop install uninstall clean
 
 all: build
 
