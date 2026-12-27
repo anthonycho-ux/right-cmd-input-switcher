@@ -57,7 +57,14 @@ final class InputSourceSwitcher {
         }
 
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let status = TISSelectInputSource(resolvedTarget)
+        var status = TISSelectInputSource(resolvedTarget)
+        if status != noErr {
+            // cached handles can go stale after input-source list changes; refresh once
+            refreshSources()
+            if let fresh = (targetID == abcID ? abcSource : koreanSource) {
+                status = TISSelectInputSource(fresh)
+            }
+        }
         let t1 = DispatchTime.now().uptimeNanoseconds
         let elapsedMs = Double(t1 - t0) / 1_000_000.0
         return (targetID, status, elapsedMs)
@@ -100,10 +107,9 @@ final class RightCmdTapWatcher {
     }
 
     func start() {
-        // Warm up HIToolbox cache once at startup
+        // Never toggle the input source at startup: a failed/permission-denied
+        // start (e.g. launchd respawn loop) would flip the user's input source.
         let initial = switcher.currentSourceID() ?? "com.apple.keylayout.ABC"
-        _ = switcher.toggle()
-        _ = switcher.select(id: initial)
 
         let mask: CGEventMask =
             (1 << CGEventType.flagsChanged.rawValue) |
@@ -125,6 +131,8 @@ final class RightCmdTapWatcher {
             userInfo: refcon
         ) else {
             fputs("Error: Failed to create CGEventTap. Grant Accessibility permission to this binary/terminal.\n", stderr)
+            fflush(stderr)
+            sleep(30)
             exit(1)
         }
 
@@ -172,7 +180,8 @@ final class RightCmdTapWatcher {
             if mode == .keydown {
                 let result = switcher.toggle()
                 if verbose {
-                    print(String(format: "[keydown] -> %@ (status=%d, %.3f ms)", result.targetID, result.status, result.elapsedMs))
+                    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+                    print(String(format: "[keydown] front=%@ cur=%@ -> %@ (status=%d, %.3f ms)", front, switcher.currentSourceID() ?? "nil", result.targetID, result.status, result.elapsedMs))
                     fflush(stdout)
                 }
                 // Consume the Right Command modifier event so it doesn't stick or trigger Command shortcuts
@@ -189,7 +198,8 @@ final class RightCmdTapWatcher {
             if mode == .tap && !otherKeyPressedWhileDown {
                 let result = switcher.toggle()
                 if verbose {
-                    print(String(format: "[tap] -> %@ (status=%d, %.3f ms)", result.targetID, result.status, result.elapsedMs))
+                    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+                    print(String(format: "[tap] front=%@ -> %@ (status=%d, %.3f ms)", front, result.targetID, result.status, result.elapsedMs))
                     fflush(stdout)
                 }
             }
@@ -256,7 +266,7 @@ func printUsage() {
 }
 
 var mode: SwitchMode = .keydown
-var verbose = false
+var verbose = true
 var benchRounds: Int? = nil
 
 var args = Array(CommandLine.arguments.dropFirst())
